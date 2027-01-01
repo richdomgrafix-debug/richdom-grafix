@@ -2794,7 +2794,12 @@
               specs: String(pfd2.get('specs') || '').trim(),
               description: String(pfd2.get('description') || '').trim(),
               image_url: pUrl || (existingPrint ? (existingPrint.image_url || '') : ''),
-              available: f.querySelector('[name="available"]').checked
+              available: f.querySelector('[name="available"]').checked,
+              shelf_tags: typeof getSelectedShelfTags === 'function' ? getSelectedShelfTags() : (existingPrint && existingPrint.shelf_tags ? existingPrint.shelf_tags : []),
+      gallery_urls: (window.rgPendingGalleryUrls && window.rgPendingGalleryUrls.length)
+        ? window.rgPendingGalleryUrls.slice(0, 5)
+        : (existingPrint && Array.isArray(existingPrint.gallery_urls) ? existingPrint.gallery_urls.slice(0, 5) : (pUrl ? [pUrl] : [])),
+      video_url: window.rgPendingVideoUrl || (existingPrint ? (existingPrint.video_url || '') : '')
             };
             var pRes = editPrintId
               ? await sb.from('print_products').update(pData).eq('id', editPrintId).select()
@@ -2802,6 +2807,7 @@
             if (pRes.error) throw pRes.error;
             editPrintId = null;
             await fetchPublicData(true);
+            if (typeof loadAdminOverviewCounts === 'function') loadAdminOverviewCounts();
             toast('Print product saved!');
           } catch (err) { toast('Print save failed: ' + formatErr(err), true); }
           return;
@@ -3356,6 +3362,85 @@
       }, 700);
     }
   })();
+  // ===== 1. Shelf Definitions =====
+var RG_SHELVES = [
+  { key: 'top_picks', title: 'Top Picks', subtitle: 'Swipe to see more' },
+  { key: 'for_your_brand', title: 'For Your Brand', subtitle: 'Good places to start' },
+  { key: 'most_ordered', title: 'Most Ordered', subtitle: 'Trusted by local brands' },
+  { key: 'just_added', title: 'Just Added', subtitle: 'Fresh off the press' }
+];
+
+// ===== 2. Render Horizontal Swipe Shelves =====
+function renderRgShelves(products) {
+  var container = document.getElementById('rg-curated-shelves');
+  if (!container || !Array.isArray(products)) return;
+
+  container.innerHTML = RG_SHELVES.map(function (shelf) {
+    var items = products.filter(function (p) {
+      return Array.isArray(p.shelf_tags) && p.shelf_tags.indexOf(shelf.key) !== -1;
+    });
+    if (!items.length) return '';
+
+    var cards = items.map(function (p) {
+      var img = (Array.isArray(p.gallery_urls) && p.gallery_urls[0]) || p.image_url || '';
+      var price = p.price ? '₦' + Number(p.price).toLocaleString() : '';
+      return (
+        '<div class="rg-shelf-card" onclick="openPrintDetailModal(\'' + p.id + '\')">' +
+          (img ? '<img src="' + img + '" alt="' + (p.name || 'Print item') + '" loading="lazy">' : '') +
+          '<div class="rg-shelf-info">' +
+            '<div class="rg-shelf-name">' + (p.name || '') + '</div>' +
+            (price ? '<div class="rg-shelf-price">' + price + '</div>' : '') +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    return (
+      '<div class="rg-shelf-section">' +
+        '<div class="rg-shelf-header">' +
+          '<h3 class="rg-shelf-title">' + shelf.title + '</h3>' +
+        '</div>' +
+        '<p class="rg-shelf-sub">' + shelf.subtitle + ' &rarr;</p>' +
+        '<div class="rg-shelf-row">' + cards + '</div>' +
+      '</div>'
+    );
+  }).join('');
+}
+
+// ===== 3. Admin Overview Live Counts =====
+async function loadAdminOverviewCounts() {
+  try {
+    var results = await Promise.all([
+      sb.from('pricing').select('*', { count: 'exact', head: true }),
+      sb.from('print_products').select('*', { count: 'exact', head: true })
+    ]);
+
+    var pricingEl = document.getElementById('admin-count-pricing');
+    var printEl = document.getElementById('admin-count-print');
+
+    if (pricingEl) pricingEl.textContent = results[0].count ?? 0;
+    if (printEl) printEl.textContent = results[1].count ?? 0;
+  } catch (err) {
+    console.error('Error loading overview counts:', err);
+  }
+}
+
+// ===== 4. Manage Printing Form Helpers =====
+var galleryInput = document.getElementById('print-gallery-input');
+if (galleryInput) {
+  galleryInput.addEventListener('change', function () {
+    var count = Math.min(galleryInput.files.length, 5);
+    var label = document.getElementById('print-gallery-count');
+    if (label) {
+      label.textContent = count + ' / 5 selected' + (galleryInput.files.length > 5 ? ' (capped at 5)' : '');
+    }
+  });
+}
+
+function getSelectedShelfTags() {
+  return Array.from(document.querySelectorAll('input[name="rg-shelf-tag"]:checked'))
+    .map(function (el) { return el.value; });
+}
 </script>
 <!-- ===== End Welcome Card ===== -->
 </body>
