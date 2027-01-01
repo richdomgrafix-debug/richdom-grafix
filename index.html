@@ -2499,6 +2499,7 @@
             var pdr = await sb.from('print_products').delete().eq('id', eprDel.getAttribute('data-del-print'));
             if (pdr.error) throw pdr.error;
             await fetchPublicData(true);
+            if (typeof loadAdminOverviewCounts === 'function') loadAdminOverviewCounts();
             toast('Print product deleted.');
           } catch (err) { toast('Delete failed: ' + formatErr(err), true); }
           return;
