@@ -2114,12 +2114,14 @@
       function renderAdminPanel() {
         if (adminTab === 'overview') {
           return (lastDbError ? '<div class="mb-4 bg-red-50 border border-red-200 text-red-800 rounded-2xl p-4 text-xs font-semibold break-words">Last DB Error: ' + esc(lastDbError) + '</div>' : '') +
-            '<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">' +
-              '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-5"><span class="text-xs font-bold text-[#5C5C5C]">Projects</span><p class="text-3xl font-black mt-1">' + state.projects.length + '</p></div>' +
-              '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-5"><span class="text-xs font-bold text-[#5C5C5C]">Categories</span><p class="text-3xl font-black mt-1">' + state.categories.length + '</p></div>' +
-              '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-5"><span class="text-xs font-bold text-[#5C5C5C]">Services</span><p class="text-3xl font-black mt-1">' + state.services.length + '</p></div>' +
-              '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-5"><span class="text-xs font-bold text-[#5C5C5C]">Enquiries</span><p class="text-3xl font-black mt-1">' + state.enquiries.length + '</p></div>' +
-            '</div>' +
+            '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">' +
+          '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-5"><span class="text-xs font-bold text-[#5C5C5C]">Projects</span><div class="text-2xl font-bold mt-1">' + state.projects.length + '</div></div>' +
+          '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-5"><span class="text-xs font-bold text-[#5C5C5C]">Categories</span><div class="text-2xl font-bold mt-1">' + state.categories.length + '</div></div>' +
+          '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-5"><span class="text-xs font-bold text-[#5C5C5C]">Services</span><div class="text-2xl font-bold mt-1">' + (state.services ? state.services.length : 0) + '</div></div>' +
+          '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-5"><span class="text-xs font-bold text-[#5C5C5C]">Enquiries</span><div class="text-2xl font-bold mt-1">' + (state.enquiries ? state.enquiries.length : 0) + '</div></div>' +
+          '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-5"><span class="text-xs font-bold text-[#5C5C5C]">Pricing</span><div id="admin-count-pricing" class="text-2xl font-bold mt-1">--</div></div>' +
+          '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-5"><span class="text-xs font-bold text-[#5C5C5C]">Print Products</span><div id="admin-count-print" class="text-2xl font-bold mt-1">--</div></div>' +
+        '</div>' +
             '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-6">' +
               '<h2 class="text-lg font-bold mb-1">Signed in as ' + esc(sbSession && sbSession.user ? sbSession.user.email : 'Admin') + '</h2>' +
               '<p class="text-xs text-[#5C5C5C] mb-4">Database: <strong>Supabase PostgreSQL</strong> &bull; Storage: <strong>' + STORAGE_BUCKET + '</strong></p>' +
