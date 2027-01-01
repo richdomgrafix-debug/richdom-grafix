@@ -612,7 +612,7 @@
       var NOTIFY_EMAIL = 'richdomgrafix@gmail.com';
       var MAX_MEDIA_BYTES = 50 * 1024 * 1024; // 50 MB max per file
 
-      var sb = null;
+      var sb = null; window.sb = null;
       var sbSession = null;
       var sbOnline = false;
       var lastDbError = '';
@@ -620,6 +620,7 @@
       try {
         if (window.supabase && typeof window.supabase.createClient === 'function') {
           sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+          window.sb = sb;
         }
       } catch (e) { sb = null; }
 
@@ -835,6 +836,9 @@
       var editSrvId = null;
       var editPriceId = null;
       var editPrintId = null;
+      var projDraftMedia = [];
+      var printDraftImages = [];
+      var printDraftVideo = '';
       var shopFilter = 'All';
       var shopSearch = '';
       var activePrintOrderId = null;
@@ -910,6 +914,52 @@
         return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
       }
 
+      function syncProjDraftFromProject(proj) {
+        if (!proj) { projDraftMedia = []; return; }
+        projDraftMedia = getImages(proj).slice();
+      }
+      function syncPrintDraftFromProduct(prod) {
+        if (!prod) { printDraftImages = []; printDraftVideo = ''; return; }
+        var list = [];
+        if (prod.image_url) list.push(prod.image_url);
+        if (Array.isArray(prod.gallery_urls)) {
+          prod.gallery_urls.forEach(function (u) {
+            if (u && list.indexOf(u) === -1) list.push(u);
+          });
+        }
+        printDraftImages = list.slice(0, 5);
+        printDraftVideo = prod.video_url || '';
+      }
+      function renderDraftMediaHtml(urls, typePrefix, videoUrl) {
+        var out = '';
+        if (Array.isArray(urls) && urls.length) {
+          out += '<div class="flex flex-wrap gap-2.5 mt-2.5" data-draft-list="' + typePrefix + '">';
+          urls.forEach(function (u, i) {
+            var isPrimary = (i === 0);
+            var preview = isVideoUrl(u)
+              ? '<video src="' + esc(u) + '" muted playsinline preload="metadata" class="w-full h-full object-cover"></video>'
+              : (isPdfUrl(u)
+                ? '<div class="w-full h-full bg-[#0E1B33] text-white text-[10px] font-bold flex items-center justify-center">PDF</div>'
+                : '<img src="' + esc(u) + '" alt="Media ' + (i + 1) + '" class="w-full h-full object-cover" />');
+            out += '<div draggable="true" data-drag-kind="' + typePrefix + '" data-drag-idx="' + i + '" class="relative w-24 h-20 rounded-xl overflow-hidden border ' + (isPrimary ? 'border-[#2B82D9] ring-2 ring-[#2B82D9]/30' : 'border-[#E5E0D8]') + ' bg-[#101828] shrink-0 cursor-grab active:cursor-grabbing select-none">' +
+              preview +
+              (isPrimary
+                ? '<span class="absolute bottom-1 left-1 bg-[#2B82D9] text-white text-[9px] font-bold px-1.5 py-0.5 rounded">Main</span>'
+                : '<button type="button" data-front-draft="' + typePrefix + '" data-front-idx="' + i + '" class="absolute bottom-1 left-1 bg-black/80 hover:bg-[#2B82D9] text-white text-[9px] font-bold px-1.5 py-0.5 rounded transition" title="Move to front">Make Main</button>') +
+              '<button type="button" data-rm-draft="' + typePrefix + '" data-rm-idx="' + i + '" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white text-[11px] font-bold leading-none flex items-center justify-center" aria-label="Remove media">&times;</button>' +
+            '</div>';
+          });
+          out += '</div>';
+        }
+        if (videoUrl) {
+          out += '<div class="mt-2.5 flex items-center gap-3 bg-[#FAF8F5] border border-[#E5E0D8] rounded-xl p-2">' +
+            '<video src="' + esc(videoUrl) + '" muted playsinline preload="metadata" class="w-24 h-16 rounded-lg object-cover bg-black shrink-0"></video>' +
+            '<div class="flex-1 min-w-0"><div class="text-xs font-bold truncate">Attached Video</div><div class="text-[10px] text-[#5C5C5C] truncate">' + esc(videoUrl) + '</div></div>' +
+            '<button type="button" data-rm-draft="print-video" class="px-2.5 py-1 rounded-lg border border-red-200 text-red-600 text-xs font-bold shrink-0">Remove</button>' +
+          '</div>';
+        }
+        return out;
+      }
       function getImages(p) {
         if (p && Array.isArray(p.images) && p.images.length > 0) return p.images.filter(Boolean);
         if (p && p.image_url) return [p.image_url];
@@ -1049,6 +1099,7 @@
         var qty = Math.max(1, parseInt(qtyEl ? qtyEl.value : '1', 10) || 1);
         if (totalEl) totalEl.textContent = formatNaira(qty * (Number(prod.price) || 0), prod.currency || '₦');
       }
+      window.openPrintDetailModal = openPrintDetailModal;
       function openPrintDetailModal(prodId) {
         var prod = state.printProducts.find(function (x) { return String(x.id) === String(prodId); });
         if (!prod) return;
@@ -1776,7 +1827,7 @@
                   '<button type="button" data-share-view="portfolio" class="px-3.5 py-2.5 rounded-xl border border-[#E5E0D8] bg-white hover:border-[#0E0E0E] text-xs font-bold whitespace-nowrap transition">Share</button>' +
                 '</div>' +
               '</div>' +
-              '<div id="rg-curated-shelves"></div>' +
+              
               '<div class="flex gap-2 overflow-x-auto no-scrollbar pb-2 mb-6">' +
                 catNames.map(function (c) {
                   var active = portfolioFilter === c;
@@ -1898,6 +1949,7 @@
                     }).join('') +
                   '</div>'
                 : '<div class="bg-white border border-[#E5E0D8] rounded-2xl p-10 text-center"><h3 class="font-bold text-lg">' + (shopFilter === 'Saved' ? 'No saved products yet' : 'No print products yet') + '</h3><p class="text-sm text-[#5C5C5C] mt-1">' + (shopFilter === 'Saved' ? 'Tap the heart icon on any print product to save it here.' : 'Add products in Studio Admin &rarr; Manage Prints.') + '</p></div>') +
+              '<div id="rg-curated-shelves" class="mt-10"></div>' +
             '</div></section>';
           if (typeof window.renderRgShelves === 'function') window.renderRgShelves(pubPrints);
           return;
@@ -2156,7 +2208,7 @@
             '<section class="lg:col-span-9 anim-fade-up">' + renderAdminPanel() + '</section>' +
           '</div>';
         if (adminTab === 'overview' && typeof loadAdminOverviewCounts === 'function') loadAdminOverviewCounts();
-        if (adminTab !== 'prints') { window.rgPendingGalleryUrls = []; window.rgPendingVideoUrl = ''; }
+        if (adminTab !== 'prints') { editPrintId = null; printDraftImages = []; printDraftVideo = ''; window.rgPendingGalleryUrls = []; window.rgPendingVideoUrl = ''; } if (adminTab !== 'portfolio') { editProjId = null; projDraftMedia = []; }
       }
 
       function renderAdminPanel() {
@@ -2191,7 +2243,7 @@
               '<div><label class="block text-xs font-bold mb-1">Project Date</label><input name="project_date" type="date" value="' + esc(ed ? (ed.project_date || '') : new Date().toISOString().slice(0, 10)) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E0D8] text-sm" /></div>' +
             '</div>' +
             '<div><label class="block text-xs font-bold mb-1">Description</label><textarea name="description" rows="3" class="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E0D8] text-sm">' + esc(ed ? (ed.description || '') : '') + '</textarea></div>' +
-            '<div><label class="block text-xs font-bold mb-1">Upload Image(s), PDF(s), or Video(s) — Max 50 MB each</label><input id="proj-files" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,application/pdf,.pdf" multiple class="text-xs" /><p class="text-[11px] text-[#5C5C5C] mt-1">Supports JPG/PNG/WebP, PDF magazines/brochures, and MP4/WebM/MOV videos up to 50 MB per file.</p></div>' +
+            '<div><label class="block text-xs font-bold mb-1">Add Image(s), PDF(s), or Video(s) — Max 50 MB each</label><input id="proj-files" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,application/pdf,.pdf" multiple class="text-xs" /><p class="text-[11px] text-[#5C5C5C] mt-1">Existing items stay attached until you remove them. New uploads are added to the list.</p>' + renderDraftMediaHtml(ed ? projDraftMedia : [], 'proj-media', '') + '</div>' +
             '<div class="flex flex-wrap items-center justify-between gap-3 pt-2">' +
               '<div class="flex items-center gap-4 text-xs font-bold"><label class="flex items-center gap-1.5"><input type="checkbox" name="featured"' + (ed && ed.featured ? ' checked' : '') + ' /> Featured</label><label class="flex items-center gap-1.5"><input type="checkbox" name="published"' + (!ed || ed.published !== false ? ' checked' : '') + ' /> Published</label></div>' +
               '<button type="submit" ' + (uploading ? 'disabled' : '') + ' class="accent-bg text-white px-5 py-2.5 rounded-xl text-sm font-bold disabled:opacity-60">' + (uploading ? 'Saving...' : (ed ? 'Save Changes' : 'Add Project')) + '</button>' +
@@ -2249,7 +2301,7 @@
             '</div>' +
             '<div><label class="block text-xs font-bold mb-1">Specs (Size / Paper / Finish)</label><input name="specs" value="' + esc(epr ? (epr.specs || '') : '') + '" placeholder="e.g. 150gsm Glossy, Double-sided" class="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E0D8] text-sm" /></div>' +
             '<div><label class="block text-xs font-bold mb-1">Description</label><textarea name="description" rows="2" placeholder="Short details about this print product..." class="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E0D8] text-sm">' + esc(epr ? (epr.description || '') : '') + '</textarea></div>' +
-            '<div><label class="block text-xs font-bold mb-1">Upload Product Mockup Image</label><input id="print-file" type="file" accept="image/*" class="text-xs" /></div>' +
+            '<div><label class="block text-xs font-bold mb-1">Add / Replace Main Product Image</label><input id="print-file" type="file" accept="image/*" class="text-xs" /><p class="text-[11px] text-[#5C5C5C] mt-1">Current photos and video stay below so you can add more or remove any item.</p>' + renderDraftMediaHtml(epr ? printDraftImages : [], 'print-img', '') + '</div>' +
             '<div class="space-y-2 pt-2 border-t border-[#E5E0D8]">' +
               '<label class="block text-xs font-bold">Curated Shelves (Manual Swipe)</label>' +
               '<div class="flex flex-wrap gap-3 text-xs">' +
@@ -2270,15 +2322,16 @@
             '</div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">' +
               '<div>' +
-                '<label class="block text-xs font-bold mb-1">Gallery Photos (Max 5)</label>' +
+                '<label class="block text-xs font-bold mb-1">Add Gallery Photos (Up to 5 total)</label>' +
                 '<input id="print-gallery-input" type="file" accept="image/*" multiple class="w-full text-xs" />' +
                 '<div id="print-gallery-count" class="text-[11px] text-[#5C5C5C] mt-1">' +
-                  ((epr && Array.isArray(epr.gallery_urls) ? Math.min(epr.gallery_urls.length, 5) : 0) + ' / 5 selected') +
+                  (Math.min((epr ? printDraftImages.length : 0), 5) + ' / 5 attached') +
                 '</div>' +
               '</div>' +
               '<div>' +
                 '<label class="block text-xs font-bold mb-1">Product Video (Optional)</label>' +
                 '<input id="print-video-input" type="file" accept="video/*" class="w-full text-xs" />' +
+                (epr ? renderDraftMediaHtml([], 'print-video', printDraftVideo) : '') +
               '</div>' +
             '</div>' +
             '<div class="flex items-center justify-between pt-1">' +
@@ -2570,9 +2623,14 @@
           return;
         }
         if (t.closest('#po-close') || t.id === 'print-order-modal') { closePrintOrderModal(); return; }
-        if (t.closest('#cancel-print')) { editPrintId = null; renderAdmin(); return; }
+        if (t.closest('#cancel-print')) { editPrintId = null; printDraftImages = []; printDraftVideo = ''; renderAdmin(); return; }
         var eprEdit = t.closest('[data-edit-print]');
-        if (eprEdit) { editPrintId = eprEdit.getAttribute('data-edit-print'); renderAdmin(); window.scrollTo(0, 0); return; }
+        if (eprEdit) {
+          editPrintId = eprEdit.getAttribute('data-edit-print');
+          var targetProd = state.printProducts.find(function (x) { return String(x.id) === String(editPrintId); });
+          syncPrintDraftFromProduct(targetProd);
+          renderAdmin(); window.scrollTo(0, 0); return;
+        }
         var eprDel = t.closest('[data-del-print]');
         if (eprDel) {
           try {
@@ -2634,7 +2692,36 @@
         if (atab) { adminTab = atab.getAttribute('data-admin-tab'); editProjId = null; editSrvId = null; editPriceId = null; renderAdmin(); return; }
         if (t.closest('#admin-refresh')) { await verifyAdminSession(); await fetchPublicData(true); if (sbSession) await fetchEnquiries(true); toast('Synced with Supabase.'); return; }
         if (t.closest('#admin-logout')) { try { if (sb) await sb.auth.signOut(); } catch (err) {} sbSession = null; await navigate('home'); toast('Signed out.'); return; }
-        if (t.closest('#cancel-proj')) { editProjId = null; renderAdmin(); return; }
+        var rmDraftBtn = t.closest('[data-rm-draft]');
+        if (rmDraftBtn) {
+          var rmKind = rmDraftBtn.getAttribute('data-rm-draft');
+          var rmIdx = parseInt(rmDraftBtn.getAttribute('data-rm-idx'), 10);
+          if (rmKind === 'proj-media' && !isNaN(rmIdx)) {
+            projDraftMedia.splice(rmIdx, 1);
+            renderAdmin();
+          } else if (rmKind === 'print-img' && !isNaN(rmIdx)) {
+            printDraftImages.splice(rmIdx, 1);
+            renderAdmin();
+          } else if (rmKind === 'print-video') {
+            printDraftVideo = '';
+            renderAdmin();
+          }
+          return;
+        }
+        var frontDraftBtn = t.closest('[data-front-draft]');
+        if (frontDraftBtn) {
+          var fKind = frontDraftBtn.getAttribute('data-front-draft');
+          var fIdx = parseInt(frontDraftBtn.getAttribute('data-front-idx'), 10);
+          var fArr = fKind === 'proj-media' ? projDraftMedia : (fKind === 'print-img' ? printDraftImages : null);
+          if (fArr && !isNaN(fIdx) && fIdx > 0 && fIdx < fArr.length) {
+            var moved = fArr.splice(fIdx, 1)[0];
+            fArr.unshift(moved);
+            renderAdmin();
+            toast('Moved to front (Main).');
+          }
+          return;
+        }
+        if (t.closest('#cancel-proj')) { editProjId = null; projDraftMedia = []; renderAdmin(); return; }
         if (t.closest('#reset-logo')) { try { await saveSetting('brand', Object.assign({}, state.brand, { logoUrl: '' })); toast('Reset to SVG emblem.'); } catch (err) { toast(formatErr(err), true); } return; }
         if (t.closest('#reset-founder-photo')) { try { await saveSetting('home', Object.assign({}, state.home, { founderPhotoUrl: '' })); toast('Founder photo removed.'); } catch (err) { toast(formatErr(err), true); } return; }
         var togRev = t.closest('[data-toggle-review]');
@@ -2656,7 +2743,12 @@
           return;
         }
         var epBtn = t.closest('[data-edit-proj]');
-        if (epBtn) { editProjId = epBtn.getAttribute('data-edit-proj'); renderAdmin(); window.scrollTo(0, 0); return; }
+        if (epBtn) {
+          editProjId = epBtn.getAttribute('data-edit-proj');
+          var targetProj = state.projects.find(function (x) { return String(x.id) === String(editProjId); });
+          syncProjDraftFromProject(targetProj);
+          renderAdmin(); window.scrollTo(0, 0); return;
+        }
         var dpBtn = t.closest('[data-del-proj]');
         if (dpBtn) { try { if (!sb || !(await verifyAdminSession())) throw new Error('Sign in required.'); var dr = await sb.from('projects').delete().eq('id', dpBtn.getAttribute('data-del-proj')); if (dr.error) throw dr.error; await fetchPublicData(true); toast('Project deleted.'); } catch (err) { toast('Delete failed: ' + formatErr(err), true); } return; }
         var dcBtn = t.closest('[data-del-cat]');
@@ -2735,14 +2827,19 @@
           } catch (err) { toast('Logo upload failed: ' + formatErr(err), true); }
         }
         if (e.target.id === 'print-gallery-input' && e.target.files) {
-          var gFiles = Array.prototype.slice.call(e.target.files).slice(0, 5);
-          var gLbl = document.getElementById('print-gallery-count');
-          if (gLbl) gLbl.textContent = gFiles.length + ' / 5 selected' + (e.target.files.length > 5 ? ' (capped at 5)' : '');
+          var slotsLeft = Math.max(0, 5 - printDraftImages.length);
+          var gFiles = Array.prototype.slice.call(e.target.files).slice(0, slotsLeft || 5);
           try {
             if (gFiles.length) {
               toast('Uploading gallery photos...');
-              window.rgPendingGalleryUrls = await uploadFilesToBucket(gFiles, 'prints/gallery');
-              toast('Gallery uploaded (' + window.rgPendingGalleryUrls.length + '/5).');
+              var uploadedG = await uploadFilesToBucket(gFiles, 'prints/gallery');
+              uploadedG.forEach(function (u) {
+                if (u && printDraftImages.indexOf(u) === -1 && printDraftImages.length < 5) printDraftImages.push(u);
+              });
+              renderAdmin();
+              toast('Gallery updated (' + printDraftImages.length + '/5).');
+            } else {
+              toast('Gallery already has 5 photos. Remove one first to add more.', true);
             }
           } catch (err) { toast('Gallery upload failed: ' + formatErr(err), true); }
         }
@@ -2750,8 +2847,11 @@
           try {
             toast('Uploading product video...');
             var vUrls = await uploadFilesToBucket([e.target.files[0]], 'prints/videos');
-            window.rgPendingVideoUrl = vUrls[0] || '';
-            toast('Product video uploaded!');
+            if (vUrls[0]) {
+              printDraftVideo = vUrls[0];
+              renderAdmin();
+              toast('Product video uploaded!');
+            }
           } catch (err) { toast('Video upload failed: ' + formatErr(err), true); }
         }
                 if (e.target.id === 'founder-photo-file' && e.target.files && e.target.files[0]) {
@@ -2879,6 +2979,11 @@
               pUrl = upUrls[0] || '';
             }
             var existingPrint = editPrintId ? state.printProducts.find(function (x) { return String(x.id) === String(editPrintId); }) : null;
+            var mergedImgs = printDraftImages.slice();
+            if (pUrl) {
+              mergedImgs = [pUrl].concat(mergedImgs.filter(function (u) { return u !== pUrl; }));
+            }
+            mergedImgs = mergedImgs.slice(0, 5);
             var pData = {
               title: String(pfd2.get('title') || '').trim(),
               category: (function () {
@@ -2894,19 +2999,17 @@
               moq: Math.max(1, parseInt(pfd2.get('moq'), 10) || 1),
               specs: String(pfd2.get('specs') || '').trim(),
               description: String(pfd2.get('description') || '').trim(),
-              image_url: pUrl || (existingPrint ? (existingPrint.image_url || '') : ''),
+              image_url: mergedImgs[0] || '',
               available: f.querySelector('[name="available"]').checked,
               shelf_tags: typeof getSelectedShelfTags === 'function' ? getSelectedShelfTags() : (existingPrint && existingPrint.shelf_tags ? existingPrint.shelf_tags : []),
-      gallery_urls: (window.rgPendingGalleryUrls && window.rgPendingGalleryUrls.length)
-        ? window.rgPendingGalleryUrls.slice(0, 5)
-        : (existingPrint && Array.isArray(existingPrint.gallery_urls) ? existingPrint.gallery_urls.slice(0, 5) : (pUrl ? [pUrl] : [])),
-      video_url: window.rgPendingVideoUrl || (existingPrint ? (existingPrint.video_url || '') : '')
+              gallery_urls: mergedImgs,
+              video_url: printDraftVideo || ''
             };
             var pRes = editPrintId
               ? await sb.from('print_products').update(pData).eq('id', editPrintId).select()
               : await sb.from('print_products').insert([pData]).select();
             if (pRes.error) throw pRes.error;
-            editPrintId = null;
+            editPrintId = null; printDraftImages = []; printDraftVideo = '';
             await fetchPublicData(true);
             if (typeof loadAdminOverviewCounts === 'function') loadAdminOverviewCounts();
             toast('Print product saved!');
@@ -3019,18 +3122,20 @@
               featured: f.querySelector('[name="featured"]').checked,
               published: f.querySelector('[name="published"]').checked
             };
+            var mergedProjImgs = projDraftMedia.slice();
+            uploadedUrls.forEach(function (u) {
+              if (u && mergedProjImgs.indexOf(u) === -1) mergedProjImgs.push(u);
+            });
             if (editProjId) {
-              var existing = state.projects.find(function (p) { return String(p.id) === String(editProjId); });
-              var finalImgs = uploadedUrls.length ? uploadedUrls : (existing && Array.isArray(existing.images) ? existing.images : []);
-              data.images = finalImgs; data.image_url = finalImgs[0] || '';
+              data.images = mergedProjImgs; data.image_url = mergedProjImgs[0] || '';
               var ur = await sb.from('projects').update(data).eq('id', editProjId).select();
               if (ur.error) throw ur.error;
-              editProjId = null; toast('Project updated!');
+              editProjId = null; projDraftMedia = []; toast('Project updated!');
             } else {
-              data.images = uploadedUrls; data.image_url = uploadedUrls[0] || '';
+              data.images = mergedProjImgs; data.image_url = mergedProjImgs[0] || '';
               var ir = await sb.from('projects').insert([data]).select();
               if (ir.error) throw ir.error;
-              toast('Project published!');
+              projDraftMedia = []; toast('Project published!');
             }
             await fetchPublicData(true);
           } catch (err) { toast('Project save failed: ' + formatErr(err), true); }
@@ -3297,10 +3402,54 @@
         if (e.key === 'Escape' && gsBar && !gsBar.classList.contains('hidden')) setGlobalSearchOpen(false);
       });
 
+      var rgDragState = null;
+      document.addEventListener('dragstart', function (e) {
+        var card = e.target.closest('[data-drag-kind][data-drag-idx]');
+        if (!card) return;
+        rgDragState = {
+          kind: card.getAttribute('data-drag-kind'),
+          idx: parseInt(card.getAttribute('data-drag-idx'), 10)
+        };
+        try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(rgDragState.idx)); } catch (err) {}
+      });
+      document.addEventListener('dragover', function (e) {
+        var card = e.target.closest('[data-drag-kind][data-drag-idx]');
+        if (!card || !rgDragState) return;
+        if (card.getAttribute('data-drag-kind') !== rgDragState.kind) return;
+        e.preventDefault();
+        card.classList.add('ring-2', 'ring-[#2B82D9]');
+      });
+      document.addEventListener('dragleave', function (e) {
+        var card = e.target.closest('[data-drag-kind][data-drag-idx]');
+        if (card) card.classList.remove('ring-2', 'ring-[#2B82D9]');
+      });
+      document.addEventListener('drop', function (e) {
+        var card = e.target.closest('[data-drag-kind][data-drag-idx]');
+        if (!card || !rgDragState) return;
+        card.classList.remove('ring-2', 'ring-[#2B82D9]');
+        var kind = card.getAttribute('data-drag-kind');
+        var targetIdx = parseInt(card.getAttribute('data-drag-idx'), 10);
+        if (kind !== rgDragState.kind || isNaN(targetIdx) || isNaN(rgDragState.idx)) return;
+        e.preventDefault();
+        var arr = kind === 'proj-media' ? projDraftMedia : (kind === 'print-img' ? printDraftImages : null);
+        if (arr && rgDragState.idx !== targetIdx && rgDragState.idx >= 0 && rgDragState.idx < arr.length) {
+          var item = arr.splice(rgDragState.idx, 1)[0];
+          arr.splice(targetIdx, 0, item);
+          renderAdmin();
+          toast('Media order updated.');
+        }
+        rgDragState = null;
+      });
+      document.addEventListener('dragend', function () {
+        rgDragState = null;
+        document.querySelectorAll('[data-drag-kind]').forEach(function (el) {
+          el.classList.remove('ring-2', 'ring-[#2B82D9]');
+        });
+      });
+
       fetchPublicData(true);
     })();
   </script>
-</body>
   <!-- ===== RICHDOM GRAFIX: Happy New Year 2027 Welcome Card ===== -->
 <style>
   #rg-welcome-overlay {
@@ -3435,7 +3584,7 @@
       <strong>New Year Perk:</strong> 10% off your first Menu Card, Flyer, or Logo order this January.
     </div>
     <div class="rg-welcome-actions">
-      <a href="/?view=shop" class="rg-btn-primary" onclick="closeRgWelcome()">View Printing Prices</a>
+      <button type="button" class="rg-btn-primary" onclick="rgGoToShop()">View Printing Prices</button>
       <button class="rg-btn-secondary" onclick="closeRgWelcome()">Continue to site</button>
     </div>
   </div>
@@ -3463,88 +3612,125 @@
       }, 700);
     }
   })();
+  function rgEsc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  window.rgGoToShop = function () {
+    if (typeof window.closeRgWelcome === 'function') window.closeRgWelcome();
+    var navShop = document.querySelector('[data-nav="shop"], [data-view="shop"], a[href*="view=shop"]');
+    if (navShop && navShop.tagName === 'BUTTON') {
+      navShop.click();
+      return;
+    }
+    var url = new URL(window.location.href);
+    url.searchParams.set('view', 'shop');
+    window.history.pushState({}, '', url.toString());
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
   // ===== 1. Shelf Definitions =====
-var RG_SHELVES = [
-  { key: 'top_picks', title: 'Top Picks', subtitle: 'Swipe to see more' },
-  { key: 'for_your_brand', title: 'For Your Brand', subtitle: 'Good places to start' },
-  { key: 'most_ordered', title: 'Most Ordered', subtitle: 'Trusted by local brands' },
-  { key: 'just_added', title: 'Just Added', subtitle: 'Fresh off the press' }
-];
+  var RG_SHELVES = [
+    { key: 'top_picks', title: 'Top Picks', subtitle: 'Swipe to see more' },
+    { key: 'for_your_brand', title: 'For Your Brand', subtitle: 'Good places to start' },
+    { key: 'most_ordered', title: 'Most Ordered', subtitle: 'Trusted by local brands' },
+    { key: 'just_added', title: 'Just Added', subtitle: 'Fresh off the press' }
+  ];
 
-// ===== 2. Render Horizontal Swipe Shelves =====
-function renderRgShelves(products) {
-  var container = document.getElementById('rg-curated-shelves');
-  if (!container || !Array.isArray(products)) return;
+  // ===== 2. Render Horizontal Swipe Shelves =====
+  window.renderRgShelves = function renderRgShelves(products) {
+    var container = document.getElementById('rg-curated-shelves');
+    if (!container || !Array.isArray(products)) return;
 
-  container.innerHTML = RG_SHELVES.map(function (shelf) {
-    var items = products.filter(function (p) {
-      return Array.isArray(p.shelf_tags) && p.shelf_tags.indexOf(shelf.key) !== -1;
-    });
-    if (!items.length) return '';
+    container.innerHTML = RG_SHELVES.map(function (shelf) {
+      var items = products.filter(function (p) {
+        return Array.isArray(p.shelf_tags) && p.shelf_tags.indexOf(shelf.key) !== -1;
+      });
+      if (!items.length) return '';
 
-    var cards = items.map(function (p) {
-      var img = (Array.isArray(p.gallery_urls) && p.gallery_urls[0]) || p.image_url || '';
-      var price = p.price ? '₦' + Number(p.price).toLocaleString() : '';
+      var cards = items.map(function (p) {
+        var img = (Array.isArray(p.gallery_urls) && p.gallery_urls[0]) || p.image_url || '';
+        var price = p.price ? '₦' + Number(p.price).toLocaleString() : '';
+        var safeId = rgEsc(p.id);
+        var safeTitle = rgEsc(p.title || p.name || '');
+        var safeAlt = rgEsc(p.title || p.name || 'Print item');
+        var safeImg = /^https?:\/\//i.test(img) || /^\//.test(img) ? rgEsc(img) : '';
+        return (
+          '<button type="button" class="rg-shelf-card text-left" data-rg-open-print="' + safeId + '">' +
+            (safeImg ? '<img src="' + safeImg + '" alt="' + safeAlt + '" loading="lazy">' : '') +
+            '<div class="rg-shelf-info">' +
+              '<div class="rg-shelf-name">' + safeTitle + '</div>' +
+              (price ? '<div class="rg-shelf-price">' + rgEsc(price) + '</div>' : '') +
+            '</div>' +
+          '</button>'
+        );
+      }).join('');
+
       return (
-        '<div class="rg-shelf-card" onclick="openPrintDetailModal(\'' + p.id + '\')">' +
-          (img ? '<img src="' + img + '" alt="' + (p.name || 'Print item') + '" loading="lazy">' : '') +
-          '<div class="rg-shelf-info">' +
-            '<div class="rg-shelf-name">' + (p.title || p.name || '') + '</div>' +
-            (price ? '<div class="rg-shelf-price">' + price + '</div>' : '') +
+        '<div class="rg-shelf-section">' +
+          '<div class="rg-shelf-header">' +
+            '<h3 class="rg-shelf-title">' + rgEsc(shelf.title) + '</h3>' +
           '</div>' +
+          '<p class="rg-shelf-sub">' + rgEsc(shelf.subtitle) + ' &rarr;</p>' +
+          '<div class="rg-shelf-row">' + cards + '</div>' +
         '</div>'
       );
     }).join('');
+  };
 
-    return (
-      '<div class="rg-shelf-section">' +
-        '<div class="rg-shelf-header">' +
-          '<h3 class="rg-shelf-title">' + shelf.title + '</h3>' +
-        '</div>' +
-        '<p class="rg-shelf-sub">' + shelf.subtitle + ' &rarr;</p>' +
-        '<div class="rg-shelf-row">' + cards + '</div>' +
-      '</div>'
-    );
-  }).join('');
-}
-
-// ===== 3. Admin Overview Live Counts =====
-async function loadAdminOverviewCounts() {
-  try {
-    var results = await Promise.all([
-      sb.from('pricing').select('*', { count: 'exact', head: true }),
-      sb.from('print_products').select('*', { count: 'exact', head: true })
-    ]);
-
-    var pricingEl = document.getElementById('admin-count-pricing');
-    var printEl = document.getElementById('admin-count-print');
-
-    if (pricingEl) pricingEl.textContent = results[0].count ?? 0;
-    if (printEl) printEl.textContent = results[1].count ?? 0;
-  } catch (err) {
-    console.error('Error loading overview counts:', err);
-  }
-}
-
-// ===== 4. Manage Printing Form Helpers =====
-var galleryInput = document.getElementById('print-gallery-input');
-if (galleryInput) {
-  galleryInput.addEventListener('change', function () {
-    var count = Math.min(galleryInput.files.length, 5);
-    var label = document.getElementById('print-gallery-count');
-    if (label) {
-      label.textContent = count + ' / 5 selected' + (galleryInput.files.length > 5 ? ' (capped at 5)' : '');
+  document.addEventListener('click', function (e) {
+    var card = e.target.closest('[data-rg-open-print]');
+    if (!card) return;
+    var pid = card.getAttribute('data-rg-open-print');
+    if (typeof window.openPrintDetailModal === 'function') {
+      window.openPrintDetailModal(pid);
     }
   });
-}
 
-window.rgPendingGalleryUrls = window.rgPendingGalleryUrls || [];
-window.rgPendingVideoUrl = window.rgPendingVideoUrl || '';
-window.getSelectedShelfTags = getSelectedShelfTags;
-function getSelectedShelfTags() {
-  return Array.from(document.querySelectorAll('input[name="rg-shelf-tag"]:checked'))
-    .map(function (el) { return el.value; });
-}
+  // ===== 3. Admin Overview Live Counts =====
+  window.loadAdminOverviewCounts = async function loadAdminOverviewCounts() {
+    var client = window.sb || (typeof sb !== 'undefined' ? sb : null);
+    if (!client) return;
+    try {
+      var results = await Promise.all([
+        client.from('pricing').select('*', { count: 'exact', head: true }),
+        client.from('print_products').select('*', { count: 'exact', head: true })
+      ]);
+
+      var pricingEl = document.getElementById('admin-count-pricing');
+      var printEl = document.getElementById('admin-count-print');
+
+      if (pricingEl) pricingEl.textContent = (results[0] && results[0].count != null) ? results[0].count : 0;
+      if (printEl) printEl.textContent = (results[1] && results[1].count != null) ? results[1].count : 0;
+    } catch (err) {
+      console.error('Error loading overview counts:', err);
+    }
+  };
+
+  // ===== 4. Manage Printing Form Helpers =====
+  var galleryInput = document.getElementById('print-gallery-input');
+  if (galleryInput) {
+    galleryInput.addEventListener('change', function () {
+      var count = Math.min(galleryInput.files.length, 5);
+      var label = document.getElementById('print-gallery-count');
+      if (label) {
+        label.textContent = count + ' / 5 selected' + (galleryInput.files.length > 5 ? ' (capped at 5)' : '');
+      }
+    });
+  }
+
+  window.rgPendingGalleryUrls = window.rgPendingGalleryUrls || [];
+  window.rgPendingVideoUrl = window.rgPendingVideoUrl || '';
+  window.getSelectedShelfTags = getSelectedShelfTags;
+  function getSelectedShelfTags() {
+    return Array.from(document.querySelectorAll('input[name="rg-shelf-tag"]:checked'))
+      .map(function (el) { return el.value; });
+  }
 </script>
 <!-- ===== End Welcome Card ===== -->
 </body>
