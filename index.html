@@ -960,6 +960,24 @@
         }
         return out;
       }
+      function refreshDraftMediaUI(kind) {
+        if (kind === 'print-img' || kind === 'print-video' || kind === 'prints') {
+          var box = document.getElementById('print-media-preview');
+          if (box) box.innerHTML = renderDraftMediaHtml(printDraftImages, 'print-img', printDraftVideo);
+          var cnt = document.getElementById('print-media-count');
+          if (cnt) {
+            var parts = [printDraftImages.length + ' / 5 photos'];
+            if (printDraftVideo) parts.push('1 video');
+            cnt.textContent = parts.join(' • ');
+          }
+        }
+        if (kind === 'proj-media' || kind === 'portfolio') {
+          var pbox = document.getElementById('proj-media-preview');
+          if (pbox) pbox.innerHTML = renderDraftMediaHtml(projDraftMedia, 'proj-media', '');
+          var pcnt = document.getElementById('proj-media-count');
+          if (pcnt) pcnt.textContent = projDraftMedia.length + ' item' + (projDraftMedia.length === 1 ? '' : 's') + ' attached';
+        }
+      }
       function getImages(p) {
         if (p && Array.isArray(p.images) && p.images.length > 0) return p.images.filter(Boolean);
         if (p && p.image_url) return [p.image_url];
@@ -2243,7 +2261,19 @@
               '<div><label class="block text-xs font-bold mb-1">Project Date</label><input name="project_date" type="date" value="' + esc(ed ? (ed.project_date || '') : new Date().toISOString().slice(0, 10)) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E0D8] text-sm" /></div>' +
             '</div>' +
             '<div><label class="block text-xs font-bold mb-1">Description</label><textarea name="description" rows="3" class="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E0D8] text-sm">' + esc(ed ? (ed.description || '') : '') + '</textarea></div>' +
-            '<div><label class="block text-xs font-bold mb-1">Add Image(s), PDF(s), or Video(s) — Max 50 MB each</label><input id="proj-files" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,application/pdf,.pdf" multiple class="text-xs" /><p class="text-[11px] text-[#5C5C5C] mt-1">Existing items stay attached until you remove them. New uploads are added to the list.</p>' + renderDraftMediaHtml(ed ? projDraftMedia : [], 'proj-media', '') + '</div>' +
+            '<div class="space-y-2">' +
+              '<div class="flex items-center justify-between gap-2">' +
+                '<label class="block text-xs font-bold">Project Media (Photos, Video or PDF)</label>' +
+                '<span id="proj-media-count" class="text-[11px] font-semibold text-[#5C5C5C]">' + projDraftMedia.length + ' item' + (projDraftMedia.length === 1 ? '' : 's') + ' attached</span>' +
+              '</div>' +
+              '<label for="proj-files" class="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed border-[#E5E0D8] hover:border-[#2B82D9] bg-[#FAF8F5] rounded-2xl p-5 text-center cursor-pointer transition">' +
+                '<span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#2B82D9]/15 text-[#2B82D9] text-lg font-bold">+</span>' +
+                '<span class="text-xs sm:text-sm font-bold">Tap to select photos, videos, or PDFs</span>' +
+                '<span class="text-[11px] text-[#5C5C5C]">Max 50 MB each &bull; First item is Main &bull; Remove or reorder anytime before saving</span>' +
+                '<input id="proj-files" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,application/pdf,.pdf" multiple class="sr-only" />' +
+              '</label>' +
+              '<div id="proj-media-preview">' + renderDraftMediaHtml(projDraftMedia, 'proj-media', '') + '</div>' +
+            '</div>' +
             '<div class="flex flex-wrap items-center justify-between gap-3 pt-2">' +
               '<div class="flex items-center gap-4 text-xs font-bold"><label class="flex items-center gap-1.5"><input type="checkbox" name="featured"' + (ed && ed.featured ? ' checked' : '') + ' /> Featured</label><label class="flex items-center gap-1.5"><input type="checkbox" name="published"' + (!ed || ed.published !== false ? ' checked' : '') + ' /> Published</label></div>' +
               '<button type="submit" ' + (uploading ? 'disabled' : '') + ' class="accent-bg text-white px-5 py-2.5 rounded-xl text-sm font-bold disabled:opacity-60">' + (uploading ? 'Saving...' : (ed ? 'Save Changes' : 'Add Project')) + '</button>' +
@@ -2301,7 +2331,19 @@
             '</div>' +
             '<div><label class="block text-xs font-bold mb-1">Specs (Size / Paper / Finish)</label><input name="specs" value="' + esc(epr ? (epr.specs || '') : '') + '" placeholder="e.g. 150gsm Glossy, Double-sided" class="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E0D8] text-sm" /></div>' +
             '<div><label class="block text-xs font-bold mb-1">Description</label><textarea name="description" rows="2" placeholder="Short details about this print product..." class="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E0D8] text-sm">' + esc(epr ? (epr.description || '') : '') + '</textarea></div>' +
-            '<div><label class="block text-xs font-bold mb-1">Add / Replace Main Product Image</label><input id="print-file" type="file" accept="image/*" class="text-xs" /><p class="text-[11px] text-[#5C5C5C] mt-1">Current photos and video stay below so you can add more or remove any item.</p>' + renderDraftMediaHtml(epr ? printDraftImages : [], 'print-img', '') + '</div>' +
+            '<div class="space-y-2">' +
+              '<div class="flex items-center justify-between gap-2">' +
+                '<label class="block text-xs font-bold">Product Media (Photos &amp; Optional Video)</label>' +
+                '<span id="print-media-count" class="text-[11px] font-semibold text-[#5C5C5C]">' + printDraftImages.length + ' / 5 photos' + (printDraftVideo ? ' • 1 video' : '') + '</span>' +
+              '</div>' +
+              '<label for="print-media-input" class="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed border-[#E5E0D8] hover:border-[#2B82D9] bg-[#FAF8F5] rounded-2xl p-5 text-center cursor-pointer transition">' +
+                '<span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#2B82D9]/15 text-[#2B82D9] text-lg font-bold">+</span>' +
+                '<span class="text-xs sm:text-sm font-bold">Tap to select photos or a video</span>' +
+                '<span class="text-[11px] text-[#5C5C5C]">Up to 5 photos + 1 optional video &bull; First photo is Main &bull; Remove (&times;) anytime before saving</span>' +
+                '<input id="print-media-input" type="file" accept="image/*,video/*" multiple class="sr-only" />' +
+              '</label>' +
+              '<div id="print-media-preview">' + renderDraftMediaHtml(printDraftImages, 'print-img', printDraftVideo) + '</div>' +
+            '</div>' +
             '<div class="space-y-2 pt-2 border-t border-[#E5E0D8]">' +
               '<label class="block text-xs font-bold">Curated Shelves (Manual Swipe)</label>' +
               '<div class="flex flex-wrap gap-3 text-xs">' +
@@ -2320,20 +2362,7 @@
                 })() +
               '</div>' +
             '</div>' +
-            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">' +
-              '<div>' +
-                '<label class="block text-xs font-bold mb-1">Add Gallery Photos (Up to 5 total)</label>' +
-                '<input id="print-gallery-input" type="file" accept="image/*" multiple class="w-full text-xs" />' +
-                '<div id="print-gallery-count" class="text-[11px] text-[#5C5C5C] mt-1">' +
-                  (Math.min((epr ? printDraftImages.length : 0), 5) + ' / 5 attached') +
-                '</div>' +
-              '</div>' +
-              '<div>' +
-                '<label class="block text-xs font-bold mb-1">Product Video (Optional)</label>' +
-                '<input id="print-video-input" type="file" accept="video/*" class="w-full text-xs" />' +
-                (epr ? renderDraftMediaHtml([], 'print-video', printDraftVideo) : '') +
-              '</div>' +
-            '</div>' +
+            
             '<div class="flex items-center justify-between pt-1">' +
               '<label class="text-xs font-bold flex items-center gap-1.5"><input type="checkbox" name="available"' + (!epr || epr.available !== false ? ' checked' : '') + ' /> Available in Print Shop</label>' +
               '<button type="submit" class="accent-bg text-white px-5 py-2.5 rounded-xl text-sm font-bold">' + (epr ? 'Save Product' : 'Add Product') + '</button>' +
@@ -2698,13 +2727,16 @@
           var rmIdx = parseInt(rmDraftBtn.getAttribute('data-rm-idx'), 10);
           if (rmKind === 'proj-media' && !isNaN(rmIdx)) {
             projDraftMedia.splice(rmIdx, 1);
-            renderAdmin();
+            refreshDraftMediaUI('proj-media');
+            toast('Removed from draft.');
           } else if (rmKind === 'print-img' && !isNaN(rmIdx)) {
             printDraftImages.splice(rmIdx, 1);
-            renderAdmin();
+            refreshDraftMediaUI('print-img');
+            toast('Photo removed.');
           } else if (rmKind === 'print-video') {
             printDraftVideo = '';
-            renderAdmin();
+            refreshDraftMediaUI('print-video');
+            toast('Video removed.');
           }
           return;
         }
@@ -2716,7 +2748,7 @@
           if (fArr && !isNaN(fIdx) && fIdx > 0 && fIdx < fArr.length) {
             var moved = fArr.splice(fIdx, 1)[0];
             fArr.unshift(moved);
-            renderAdmin();
+            refreshDraftMediaUI(fKind);
             toast('Moved to front (Main).');
           }
           return;
@@ -2826,33 +2858,46 @@
             if (urls[0]) { await saveSetting('brand', Object.assign({}, state.brand, { logoUrl: urls[0] })); toast('Brand logo uploaded!'); }
           } catch (err) { toast('Logo upload failed: ' + formatErr(err), true); }
         }
-        if (e.target.id === 'print-gallery-input' && e.target.files) {
-          var slotsLeft = Math.max(0, 5 - printDraftImages.length);
-          var gFiles = Array.prototype.slice.call(e.target.files).slice(0, slotsLeft || 5);
+        if (e.target.id === 'print-media-input' && e.target.files && e.target.files.length) {
+          var picked = Array.prototype.slice.call(e.target.files);
+          e.target.value = '';
+          var imgFiles = picked.filter(function (f) { return /^image\//i.test(f.type); });
+          var vidFiles = picked.filter(function (f) { return /^video\//i.test(f.type); });
           try {
-            if (gFiles.length) {
-              toast('Uploading gallery photos...');
-              var uploadedG = await uploadFilesToBucket(gFiles, 'prints/gallery');
-              uploadedG.forEach(function (u) {
-                if (u && printDraftImages.indexOf(u) === -1 && printDraftImages.length < 5) printDraftImages.push(u);
-              });
-              renderAdmin();
-              toast('Gallery updated (' + printDraftImages.length + '/5).');
-            } else {
-              toast('Gallery already has 5 photos. Remove one first to add more.', true);
+            if (imgFiles.length) {
+              var slotsLeft = Math.max(0, 5 - printDraftImages.length);
+              if (slotsLeft > 0) {
+                toast('Uploading ' + Math.min(imgFiles.length, slotsLeft) + ' photo(s)...');
+                var uploadedImgs = await uploadFilesToBucket(imgFiles.slice(0, slotsLeft), 'prints');
+                uploadedImgs.forEach(function (u) {
+                  if (u && printDraftImages.indexOf(u) === -1 && printDraftImages.length < 5) printDraftImages.push(u);
+                });
+                if (imgFiles.length > slotsLeft) toast('Maximum 5 photos attached. Remove one to add more.', true);
+              } else {
+                toast('Already at 5 photos. Remove one first to add more.', true);
+              }
             }
-          } catch (err) { toast('Gallery upload failed: ' + formatErr(err), true); }
+            if (vidFiles.length) {
+              toast('Uploading product video...');
+              var vUrls = await uploadFilesToBucket([vidFiles[0]], 'prints/videos');
+              if (vUrls[0]) printDraftVideo = vUrls[0];
+            }
+            refreshDraftMediaUI('prints');
+            toast('Media ready! You can remove or reorder before saving.');
+          } catch (err) { toast('Upload failed: ' + formatErr(err), true); }
         }
-        if (e.target.id === 'print-video-input' && e.target.files && e.target.files[0]) {
+        if (e.target.id === 'proj-files' && e.target.files && e.target.files.length) {
+          var projPicked = Array.prototype.slice.call(e.target.files);
+          e.target.value = '';
           try {
-            toast('Uploading product video...');
-            var vUrls = await uploadFilesToBucket([e.target.files[0]], 'prints/videos');
-            if (vUrls[0]) {
-              printDraftVideo = vUrls[0];
-              renderAdmin();
-              toast('Product video uploaded!');
-            }
-          } catch (err) { toast('Video upload failed: ' + formatErr(err), true); }
+            toast('Uploading ' + projPicked.length + ' file(s)...');
+            var upProj = await uploadFilesToBucket(projPicked, 'projects');
+            upProj.forEach(function (u) {
+              if (u && projDraftMedia.indexOf(u) === -1) projDraftMedia.push(u);
+            });
+            refreshDraftMediaUI('portfolio');
+            toast('Media added! Remove or reorder before saving.');
+          } catch (err) { toast('Upload failed: ' + formatErr(err), true); }
         }
                 if (e.target.id === 'founder-photo-file' && e.target.files && e.target.files[0]) {
           try {
@@ -2969,21 +3014,9 @@
           e.preventDefault();
           if (!sb || !(await verifyAdminSession())) { toast('Sign in required.', true); return; }
           var pfd2 = new FormData(f);
-          var pfInput = document.getElementById('print-file');
-          var pfFiles = (pfInput && pfInput.files) ? Array.prototype.slice.call(pfInput.files) : [];
           try {
-            var pUrl = '';
-            if (pfFiles.length) {
-              toast('Uploading print mockup...');
-              var upUrls = await uploadFilesToBucket(pfFiles, 'prints');
-              pUrl = upUrls[0] || '';
-            }
             var existingPrint = editPrintId ? state.printProducts.find(function (x) { return String(x.id) === String(editPrintId); }) : null;
-            var mergedImgs = printDraftImages.slice();
-            if (pUrl) {
-              mergedImgs = [pUrl].concat(mergedImgs.filter(function (u) { return u !== pUrl; }));
-            }
-            mergedImgs = mergedImgs.slice(0, 5);
+            var mergedImgs = printDraftImages.slice(0, 5);
             var pData = {
               title: String(pfd2.get('title') || '').trim(),
               category: (function () {
@@ -3435,7 +3468,7 @@
         if (arr && rgDragState.idx !== targetIdx && rgDragState.idx >= 0 && rgDragState.idx < arr.length) {
           var item = arr.splice(rgDragState.idx, 1)[0];
           arr.splice(targetIdx, 0, item);
-          renderAdmin();
+          refreshDraftMediaUI(kind);
           toast('Media order updated.');
         }
         rgDragState = null;
